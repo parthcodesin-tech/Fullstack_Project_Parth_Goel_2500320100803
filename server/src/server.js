@@ -1,15 +1,14 @@
-import dns from "node:dns";
+﻿import dns from "node:dns";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import mongoose from "mongoose";
 import { fileURLToPath } from "url";
 import path from "path";
+import connectDB from "./config/db.js";
+import authRoutes from "./routes/authRoutes.js";
 
-// use Google's DNS for MongoDB SRV lookup
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
-// load environment variables from server/.env
 dotenv.config({
   path: path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -20,11 +19,9 @@ dotenv.config({
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "10kb" }));
 
-// health check route
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -32,20 +29,14 @@ app.get("/", (req, res) => {
   });
 });
 
-// connect to MongoDB and start server
+app.use("/api/auth", authRoutes);
+
 const startServer = async () => {
-  try {
-    await mongoose.connect(process.env.MONGODB_URI);
+  await connectDB();
 
-    console.log("MongoDB connected successfully");
-
-    app.listen(PORT, () => {
-      console.log(`CampusConnect server running on port ${PORT}`);
-    });
-  } catch (error) {
-    console.error("MongoDB connection failed:", error.message);
-    process.exit(1);
-  }
+  app.listen(PORT, () => {
+    console.log(`CampusConnect server running on port ${PORT}`);
+  });
 };
 
 startServer();
