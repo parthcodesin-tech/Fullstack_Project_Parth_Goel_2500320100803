@@ -4,13 +4,14 @@ import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Events from "./pages/Events.jsx";
 
 const HomeRedirect = () => {
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-600">
+      <div className="flex min-h-screen items-center justify-center text-slate-600">
         Loading CampusConnect...
       </div>
     );
@@ -28,6 +29,7 @@ const AppRoutes = () => (
 
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/events" element={<Events />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
