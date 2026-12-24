@@ -107,10 +107,7 @@ const Communities = () => {
 
   const updateMembership = async (community) => {
     const id = community._id;
-    const isMember = community.members?.some(
-      (member) =>
-        String(member._id || member) === String(community.currentUserId)
-    );
+    const isMember = Boolean(community.isMember);
 
     try {
       setError("");
@@ -297,6 +294,7 @@ const Communities = () => {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {communities.map((community) => {
               const Icon = categoryIcons[community.category] || Layers;
+              const isMember = Boolean(community.isMember);
 
               return (
                 <article
@@ -329,7 +327,7 @@ const Communities = () => {
                     onClick={() => updateMembership(community)}
                     className="mt-6 w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
                   >
-                    Join Community
+                    {isMember ? "Leave Community" : "Join Community"}
                   </button>
                 </article>
               );

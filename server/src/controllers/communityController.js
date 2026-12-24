@@ -1,4 +1,4 @@
-﻿import mongoose from "mongoose";
+import mongoose from "mongoose";
 import { z } from "zod";
 import Community from "../models/Community.js";
 
@@ -116,7 +116,12 @@ export const getCommunities = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      communities,
+      communities: communities.map((community) => ({
+        ...community.toObject(),
+        isMember: community.members.some(
+          (memberId) => String(memberId) === String(req.user.id)
+        )
+      })),
       pagination: {
         total,
         page: pageNumber,
