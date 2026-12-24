@@ -1,5 +1,7 @@
 ﻿import express from "express";
 import cors from "cors";
+import { rateLimit } from "express-rate-limit";
+
 import authRoutes from "./routes/authRoutes.js";
 import eventRoutes from "./routes/eventRoutes.js";
 import communityRoutes from "./routes/communityRoutes.js";
@@ -11,6 +13,28 @@ import notificationRoutes from "./routes/notificationRoutes.js";
 
 const app = express();
 
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests. Please try again later."
+  }
+});
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many authentication attempts. Please try again later."
+  }
+});
+
 app.use(cors());
 app.use(express.json({ limit: "10kb" }));
 
@@ -20,6 +44,9 @@ app.get("/", (req, res) => {
     message: "CampusConnect API is running"
   });
 });
+
+app.use("/api", apiLimiter);
+app.use("/api/auth", authLimiter);
 
 app.use("/api/auth", authRoutes);
 app.use("/api/events", eventRoutes);
