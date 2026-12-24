@@ -10,6 +10,7 @@ import Communities from "./pages/Communities.jsx";
 import Posts from "./pages/Posts.jsx";
 import Profile from "./pages/Profile.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
+import Announcements from "./pages/Announcements.jsx";
 
 const HomeRedirect = () => {
   const { user, loading } = useAuth();
@@ -39,6 +40,7 @@ const AppRoutes = () => (
         <Route path="/posts" element={<Posts />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/announcements" element={<Announcements />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -53,6 +55,7 @@ const App = () => (
 );
 
 export default App;
+
 
 
 
