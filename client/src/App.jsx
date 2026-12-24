@@ -7,6 +7,7 @@ import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Events from "./pages/Events.jsx";
 import Communities from "./pages/Communities.jsx";
+import Posts from "./pages/Posts.jsx";
 
 const HomeRedirect = () => {
   const { user, loading } = useAuth();
@@ -33,6 +34,7 @@ const AppRoutes = () => (
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/events" element={<Events />} />
         <Route path="/communities" element={<Communities />} />
+        <Route path="/posts" element={<Posts />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -47,3 +49,4 @@ const App = () => (
 );
 
 export default App;
+
