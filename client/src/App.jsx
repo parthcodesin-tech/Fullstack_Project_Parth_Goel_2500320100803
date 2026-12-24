@@ -1,10 +1,12 @@
-﻿import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+﻿
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import Events from "./pages/Events.jsx";
+import Communities from "./pages/Communities.jsx";
 
 const HomeRedirect = () => {
   const { user, loading } = useAuth();
@@ -30,6 +32,7 @@ const AppRoutes = () => (
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/events" element={<Events />} />
+        <Route path="/communities" element={<Communities />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
