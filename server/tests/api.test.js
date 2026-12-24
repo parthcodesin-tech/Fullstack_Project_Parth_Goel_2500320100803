@@ -355,3 +355,295 @@ test("community API should support public joining and protect private communitie
 
   assert.equal(privateJoin.status, 403);
 });
+
+test("post API should support publishing, likes, comments and ownership permissions", async () => {
+  const studentLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "integration.student@example.com",
+      password: "TestPassword123"
+    });
+
+  const secondStudentLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "community.student@example.com",
+      password: "CommunityPassword123"
+    });
+
+  assert.equal(studentLogin.status, 200);
+  assert.equal(secondStudentLogin.status, 200);
+
+  const studentToken = studentLogin.body.token;
+  const secondStudentToken = secondStudentLogin.body.token;
+
+  const invalidPost = await request(app)
+    .post("/api/posts")
+    .set("Authorization", `Bearer ${studentToken}`)
+    .send({ content: "" });
+
+  assert.equal(invalidPost.status, 400);
+
+  const createdPost = await request(app)
+    .post("/api/posts")
+    .set("Authorization", `Bearer ${studentToken}`)
+    .send({
+      content: "Integration test post for the CampusConnect social feed"
+    });
+
+  assert.equal(createdPost.status, 201);
+  assert.equal(createdPost.body.success, true);
+
+  const postId = createdPost.body.post._id;
+
+  const feed = await request(app)
+    .get("/api/posts")
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(feed.status, 200);
+  assert.ok(feed.body.posts.some((post) => post._id === postId));
+
+  const firstLike = await request(app)
+    .post(`/api/posts/${postId}/like`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(firstLike.status, 200);
+  assert.equal(firstLike.body.liked, true);
+  assert.equal(firstLike.body.likes, 1);
+
+  const unlike = await request(app)
+    .post(`/api/posts/${postId}/like`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(unlike.status, 200);
+  assert.equal(unlike.body.liked, false);
+  assert.equal(unlike.body.likes, 0);
+
+  const invalidComment = await request(app)
+    .post(`/api/posts/${postId}/comments`)
+    .set("Authorization", `Bearer ${secondStudentToken}`)
+    .send({ text: "" });
+
+  assert.equal(invalidComment.status, 400);
+
+  const commentResponse = await request(app)
+    .post(`/api/posts/${postId}/comments`)
+    .set("Authorization", `Bearer ${secondStudentToken}`)
+    .send({
+      text: "This is an integration test comment"
+    });
+
+  assert.equal(commentResponse.status, 201);
+  assert.equal(commentResponse.body.success, true);
+
+  const comment = commentResponse.body.comments.at(-1);
+  const commentId = comment._id;
+
+  const unauthorizedPostDelete = await request(app)
+    .delete(`/api/posts/${postId}`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(unauthorizedPostDelete.status, 403);
+
+  const commentDelete = await request(app)
+    .delete(`/api/posts/${postId}/comments/${commentId}`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(commentDelete.status, 200);
+
+  const secondCommentResponse = await request(app)
+    .post(`/api/posts/${postId}/comments`)
+    .set("Authorization", `Bearer ${secondStudentToken}`)
+    .send({
+      text: "Another comment to test post author permissions"
+    });
+
+  assert.equal(secondCommentResponse.status, 201);
+
+  const secondCommentId =
+    secondCommentResponse.body.comments.at(-1)._id;
+
+  const authorDeletesComment = await request(app)
+    .delete(`/api/posts/${postId}/comments/${secondCommentId}`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(authorDeletesComment.status, 200);
+
+  const postDelete = await request(app)
+    .delete(`/api/posts/${postId}`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(postDelete.status, 200);
+
+  const deletedPostLookup = await request(app)
+    .get("/api/posts")
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(
+    deletedPostLookup.body.posts.some((post) => post._id === postId),
+    false
+  );
+});
+
+test("announcement and notification APIs should enforce permissions and user ownership", async () => {
+  const adminLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "integration.admin@example.com",
+      password: "AdminPassword123"
+    });
+
+  const studentLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "integration.student@example.com",
+      password: "TestPassword123"
+    });
+
+  const secondStudentLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "community.student@example.com",
+      password: "CommunityPassword123"
+    });
+
+  assert.equal(adminLogin.status, 200);
+  assert.equal(studentLogin.status, 200);
+  assert.equal(secondStudentLogin.status, 200);
+
+  const adminToken = adminLogin.body.token;
+  const studentToken = studentLogin.body.token;
+  const secondStudentToken = secondStudentLogin.body.token;
+
+  const studentCreate = await request(app)
+    .post("/api/announcements")
+    .set("Authorization", `Bearer ${studentToken}`)
+    .send({
+      title: "Student announcement attempt",
+      content: "Students should not be able to publish announcements",
+      category: "general"
+    });
+
+  assert.equal(studentCreate.status, 403);
+
+  const invalidAnnouncement = await request(app)
+    .post("/api/announcements")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      title: "A",
+      content: "Invalid announcement",
+      category: "general"
+    });
+
+  assert.equal(invalidAnnouncement.status, 400);
+
+  const announcementResponse = await request(app)
+    .post("/api/announcements")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({
+      title: "Integration Test Announcement",
+      content: "This announcement verifies notification creation and access control",
+      category: "academic"
+    });
+
+  assert.equal(announcementResponse.status, 201);
+  assert.equal(announcementResponse.body.success, true);
+
+  const announcementId =
+    announcementResponse.body.announcement._id;
+
+  assert.ok(announcementResponse.body.notificationsCreated >= 3);
+
+  const announcements = await request(app)
+    .get("/api/announcements")
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(announcements.status, 200);
+  assert.ok(
+    announcements.body.announcements.some(
+      (item) => item._id === announcementId
+    )
+  );
+
+  const studentNotifications = await request(app)
+    .get("/api/notifications")
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(studentNotifications.status, 200);
+  assert.ok(studentNotifications.body.unreadCount >= 1);
+
+  const relatedNotification =
+    studentNotifications.body.notifications.find(
+      (item) => item.announcement?._id === announcementId
+    );
+
+  assert.ok(relatedNotification);
+
+  const secondStudentNotifications = await request(app)
+    .get("/api/notifications")
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(secondStudentNotifications.status, 200);
+
+  const secondStudentNotification =
+    secondStudentNotifications.body.notifications.find(
+      (item) => item.announcement?._id === announcementId
+    );
+
+  assert.ok(secondStudentNotification);
+
+  const unauthorizedRead = await request(app)
+    .patch(`/api/notifications/${relatedNotification._id}/read`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(unauthorizedRead.status, 404);
+
+  const markRead = await request(app)
+    .patch(`/api/notifications/${relatedNotification._id}/read`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(markRead.status, 200);
+  assert.equal(markRead.body.notification.isRead, true);
+
+  const markAllRead = await request(app)
+    .patch("/api/notifications/read-all")
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(markAllRead.status, 200);
+
+  const deleteNotification = await request(app)
+    .delete(`/api/notifications/${relatedNotification._id}`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(deleteNotification.status, 200);
+
+  const unauthorizedNotificationDelete = await request(app)
+    .delete(`/api/notifications/${secondStudentNotification._id}`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(unauthorizedNotificationDelete.status, 404);
+
+  const studentDeleteAnnouncement = await request(app)
+    .delete(`/api/announcements/${announcementId}`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(studentDeleteAnnouncement.status, 403);
+
+  const adminDeleteAnnouncement = await request(app)
+    .delete(`/api/announcements/${announcementId}`)
+    .set("Authorization", `Bearer ${adminToken}`);
+
+  assert.equal(adminDeleteAnnouncement.status, 200);
+
+  const remainingNotifications = await request(app)
+    .get("/api/notifications")
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(remainingNotifications.status, 200);
+  assert.equal(
+    remainingNotifications.body.notifications.some(
+      (item) => item.announcement?._id === announcementId
+    ),
+    false
+  );
+});
