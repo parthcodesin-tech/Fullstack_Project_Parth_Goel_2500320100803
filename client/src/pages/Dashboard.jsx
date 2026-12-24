@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Home,
@@ -19,6 +19,7 @@ import {
   LogOut
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
+import api from "../services/api.js";
 
 const events = [
   {
@@ -77,9 +78,48 @@ function Dashboard() {
   const [activePage, setActivePage] = useState("Dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchUnreadNotifications = async () => {
+      try {
+        const response = await api.get("/notifications");
+        const payload = response.data;
+
+        const notifications = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload.notifications)
+            ? payload.notifications
+            : Array.isArray(payload.data)
+              ? payload.data
+              : Array.isArray(payload.data?.notifications)
+                ? payload.data.notifications
+                : [];
+
+        if (isMounted) {
+          setUnreadCount(
+            notifications.filter((notification) => !notification.isRead).length
+          );
+        }
+      } catch (error) {
+        console.error("Unable to fetch notifications:", error);
+      }
+    };
+
+    fetchUnreadNotifications();
+
+    const interval = setInterval(fetchUnreadNotifications, 30000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   const fullName = user?.name || "Student";
   const initials = fullName
@@ -130,7 +170,11 @@ function Dashboard() {
               <button
                 key={label}
                 onClick={() => {
-                  setActivePage(label);
+                  if (label === "Notifications") {
+                    navigate("/announcements");
+                  } else {
+                    setActivePage(label);
+                  }
                   setSidebarOpen(false);
                 }}
                 className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition ${
@@ -141,8 +185,10 @@ function Dashboard() {
               >
                 <Icon size={19} />
                 {label}
-                {label === "Notifications" && (
-                  <span className="ml-auto h-2 w-2 rounded-full bg-rose-500" />
+                {label === "Notifications" && unreadCount > 0 && (
+                  <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
                 )}
               </button>
             ))}
@@ -206,12 +252,16 @@ function Dashboard() {
               />
             </div>
             <button
-              onClick={() => setActivePage("Notifications")}
+              onClick={() => navigate("/announcements")}
               className="relative rounded-xl border border-slate-200 p-2.5 hover:bg-slate-50"
               aria-label="Notifications"
             >
               <Bell size={19} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
             </button>
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">
               {initials}
@@ -247,7 +297,7 @@ function Dashboard() {
               { label: "Upcoming Events", value: "08", icon: CalendarDays, color: "bg-blue-50 text-blue-600" },
               { label: "Communities Joined", value: "06", icon: Users, color: "bg-violet-50 text-violet-600" },
               { label: "Unread Messages", value: "12", icon: MessageSquare, color: "bg-emerald-50 text-emerald-600" },
-              { label: "Notifications", value: "04", icon: Bell, color: "bg-amber-50 text-amber-600" }
+              { label: "Notifications", value: String(unreadCount).padStart(2, "0"), icon: Bell, color: "bg-amber-50 text-amber-600" }
             ].map(({ label, value, icon: Icon, color }) => (
               <div key={label} className="rounded-2xl border border-slate-200 bg-white p-5">
                 <div className="flex items-center justify-between">
@@ -307,7 +357,7 @@ function Dashboard() {
                   <p className="mt-1 text-sm text-slate-400">Latest updates from your campus</p>
                 </div>
                 <button
-                  onClick={() => setActivePage("Notifications")}
+                  onClick={() => navigate("/announcements")}
                   className="rounded-lg p-2 text-slate-400 hover:bg-slate-50"
                   aria-label="View notifications"
                 >
@@ -338,3 +388,4 @@ function Dashboard() {
 }
 
 export default Dashboard;
+

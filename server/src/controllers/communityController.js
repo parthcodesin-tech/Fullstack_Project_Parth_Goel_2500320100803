@@ -1,4 +1,5 @@
-﻿import { z } from "zod";
+﻿import mongoose from "mongoose";
+import { z } from "zod";
 import Community from "../models/Community.js";
 
 const communitySchema = z.object({
@@ -16,6 +17,11 @@ const communitySchema = z.object({
   imageUrl: z.string().trim().max(500).optional().default(""),
   isPrivate: z.boolean().optional().default(false)
 });
+
+const isValidId = (id) => mongoose.isValidObjectId(id);
+
+const escapeRegex = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const handleError = (res, error) => {
   if (error instanceof z.ZodError) {
@@ -78,7 +84,9 @@ export const getCommunities = async (req, res) => {
       filter.category = category;
     }
 
-    if (search?.trim()) {
+    if (typeof search === "string" && search.trim()) {
+      const safeSearch = escapeRegex(search.trim());
+
       filter.$and = [
         {
           $or: [
@@ -88,11 +96,12 @@ export const getCommunities = async (req, res) => {
         },
         {
           $or: [
-            { name: { $regex: search.trim(), $options: "i" } },
-            { description: { $regex: search.trim(), $options: "i" } }
+            { name: { $regex: safeSearch, $options: "i" } },
+            { description: { $regex: safeSearch, $options: "i" } }
           ]
         }
       ];
+
       delete filter.$or;
     }
 
@@ -122,7 +131,16 @@ export const getCommunities = async (req, res) => {
 
 export const getCommunityById = async (req, res) => {
   try {
-    const community = await Community.findById(req.params.id)
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid community ID"
+      });
+    }
+
+    const community = await Community.findById(id)
       .populate("createdBy", "name")
       .populate("members", "name department year")
       .populate("admins", "name");
@@ -134,13 +152,14 @@ export const getCommunityById = async (req, res) => {
       });
     }
 
-    if (
-      community.isPrivate &&
-      !community.members.some((member) => String(member._id) === String(req.user.id))
-    ) {
+    const isMember = community.members.some(
+      (member) => String(member._id) === String(req.user.id)
+    );
+
+    if (community.isPrivate && !isMember) {
       return res.status(403).json({
         success: false,
-        message: "You are not a member of this private community"
+        message: "You are not authorized to view this private community"
       });
     }
 
@@ -149,57 +168,22 @@ export const getCommunityById = async (req, res) => {
       community
     });
   } catch (error) {
-    if (error.name === "CastError") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid community ID"
-      });
-    }
     return handleError(res, error);
   }
 };
 
 export const joinCommunity = async (req, res) => {
   try {
-    const community = await Community.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        members: { $ne: req.user.id }
-      },
-      { $addToSet: { members: req.user.id } },
-      { new: true }
-    );
+    const { id } = req.params;
 
-    if (!community) {
-      const existing = await Community.exists({ _id: req.params.id });
-
-      return res.status(existing ? 409 : 404).json({
-        success: false,
-        message: existing
-          ? "You are already a member of this community"
-          : "Community not found"
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Joined community successfully",
-      community
-    });
-  } catch (error) {
-    if (error.name === "CastError") {
+    if (!isValidId(id)) {
       return res.status(400).json({
         success: false,
         message: "Invalid community ID"
       });
     }
-    return handleError(res, error);
-  }
-};
 
-export const leaveCommunity = async (req, res) => {
-  try {
-    const community = await Community.findById(req.params.id);
+    const community = await Community.findById(id);
 
     if (!community) {
       return res.status(404).json({
@@ -209,7 +193,63 @@ export const leaveCommunity = async (req, res) => {
     }
 
     const userId = String(req.user.id);
-    const isMember = community.members.some((id) => String(id) === userId);
+
+    const isMember = community.members.some(
+      (memberId) => String(memberId) === userId
+    );
+
+    if (isMember) {
+      return res.status(409).json({
+        success: false,
+        message: "You are already a member of this community"
+      });
+    }
+
+    if (community.isPrivate) {
+      return res.status(403).json({
+        success: false,
+        message: "This is a private community. An invitation or admin approval is required."
+      });
+    }
+
+    community.members.addToSet(req.user.id);
+    await community.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Joined community successfully",
+      community
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const leaveCommunity = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid community ID"
+      });
+    }
+
+    const community = await Community.findById(id);
+
+    if (!community) {
+      return res.status(404).json({
+        success: false,
+        message: "Community not found"
+      });
+    }
+
+    const userId = String(req.user.id);
+
+    const isMember = community.members.some(
+      (memberId) => String(memberId) === userId
+    );
 
     if (!isMember) {
       return res.status(400).json({
@@ -234,19 +274,22 @@ export const leaveCommunity = async (req, res) => {
       message: "You left the community successfully"
     });
   } catch (error) {
-    if (error.name === "CastError") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid community ID"
-      });
-    }
     return handleError(res, error);
   }
 };
 
 export const deleteCommunity = async (req, res) => {
   try {
-    const community = await Community.findById(req.params.id);
+    const { id } = req.params;
+
+    if (!isValidId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid community ID"
+      });
+    }
+
+    const community = await Community.findById(id);
 
     if (!community) {
       return res.status(404).json({
@@ -256,7 +299,7 @@ export const deleteCommunity = async (req, res) => {
     }
 
     const isAdmin = community.admins.some(
-      (id) => String(id) === String(req.user.id)
+      (adminId) => String(adminId) === String(req.user.id)
     );
 
     if (!isAdmin) {
@@ -273,12 +316,6 @@ export const deleteCommunity = async (req, res) => {
       message: "Community deleted successfully"
     });
   } catch (error) {
-    if (error.name === "CastError") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid community ID"
-      });
-    }
     return handleError(res, error);
   }
 };
