@@ -647,3 +647,40 @@ test("announcement and notification APIs should enforce permissions and user own
     false
   );
 });
+
+test("unknown API routes should return a consistent 404 response", async () => {
+  const response = await request(app)
+    .get("/api/unknown-endpoint");
+
+  assert.equal(response.status, 404);
+  assert.equal(response.body.success, false);
+  assert.equal(
+    response.body.message,
+    "Route not found: GET /api/unknown-endpoint"
+  );
+});
+
+test("invalid JSON requests should return a consistent 400 response", async () => {
+  const response = await request(app)
+    .post("/api/auth/login")
+    .set("Content-Type", "application/json")
+    .send('{"email":');
+
+  assert.equal(response.status, 400);
+  assert.equal(response.body.success, false);
+  assert.equal(response.body.message, "Invalid JSON payload");
+});
+
+test("oversized JSON requests should return a consistent 413 response", async () => {
+  const response = await request(app)
+    .post("/api/auth/login")
+    .set("Content-Type", "application/json")
+    .send(JSON.stringify({
+      email: "student@example.com",
+      password: "x".repeat(11000)
+    }));
+
+  assert.equal(response.status, 413);
+  assert.equal(response.body.success, false);
+  assert.equal(response.body.message, "Request body is too large");
+});

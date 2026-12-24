@@ -10,6 +10,10 @@ import profileRoutes from "./routes/profileRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import announcementRoutes from "./routes/announcementRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import {
+  notFound,
+  errorHandler
+} from "./middleware/errorMiddleware.js";
 
 const app = express();
 
@@ -56,5 +60,8 @@ app.use("/api/profile", profileRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/announcements", announcementRoutes);
 app.use("/api/notifications", notificationRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
