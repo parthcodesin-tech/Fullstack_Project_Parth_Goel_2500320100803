@@ -10,6 +10,7 @@ import eventRoutes from "./routes/eventRoutes.js";
 import communityRoutes from "./routes/communityRoutes.js";
 import postRoutes from "./routes/postRoutes.js";
 import profileRoutes from "./routes/profileRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
@@ -38,6 +39,7 @@ app.use("/api/events", eventRoutes);
 app.use("/api/communities", communityRoutes);
 app.use("/api/posts", postRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/admin", adminRoutes);
 
 const startServer = async () => {
   await connectDB();
@@ -48,6 +50,7 @@ const startServer = async () => {
 };
 
 startServer();
+
 
 
 
