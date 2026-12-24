@@ -108,6 +108,7 @@ export const getCommunities = async (req, res) => {
     const [communities, total] = await Promise.all([
       Community.find(filter)
         .populate("createdBy", "name")
+        .populate("members", "name department year")
         .sort({ createdAt: -1 })
         .skip((pageNumber - 1) * pageSize)
         .limit(pageSize),
@@ -119,8 +120,12 @@ export const getCommunities = async (req, res) => {
       communities: communities.map((community) => ({
         ...community.toObject(),
         isMember: community.members.some(
-          (memberId) => String(memberId) === String(req.user.id)
-        )
+          (member) => String(member._id || member) === String(req.user.id)
+        ),
+        isAdmin: community.admins.some(
+          (adminId) => String(adminId) === String(req.user.id)
+        ),
+        isCreator: String(community.createdBy?._id || community.createdBy) === String(req.user.id)
       })),
       pagination: {
         total,
@@ -283,6 +288,123 @@ export const leaveCommunity = async (req, res) => {
   }
 };
 
+export const manageCommunityMember = async (req, res) => {
+  try {
+    const { id, memberId } = req.params;
+    const { action } = req.body;
+
+    if (!isValidId(id) || !isValidId(memberId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid community or member ID"
+      });
+    }
+
+    if (!["promote", "demote", "remove"].includes(action)) {
+      return res.status(400).json({
+        success: false,
+        message: "Action must be promote, demote or remove"
+      });
+    }
+
+    const community = await Community.findById(id);
+
+    if (!community) {
+      return res.status(404).json({
+        success: false,
+        message: "Community not found"
+      });
+    }
+
+    const userId = String(req.user.id);
+    const targetId = String(memberId);
+
+    const isAdmin = community.admins.some(
+      (adminId) => String(adminId) === userId
+    );
+
+    if (!isAdmin) {
+      return res.status(403).json({
+        success: false,
+        message: "Only community admins can manage members"
+      });
+    }
+
+    const isTargetMember = community.members.some(
+      (id) => String(id) === targetId
+    );
+
+    if (!isTargetMember) {
+      return res.status(404).json({
+        success: false,
+        message: "Community member not found"
+      });
+    }
+
+    const isCreator = String(community.createdBy) === targetId;
+    const isTargetAdmin = community.admins.some(
+      (id) => String(id) === targetId
+    );
+
+    if (action === "remove") {
+      if (isCreator) {
+        return res.status(400).json({
+          success: false,
+          message: "The community creator cannot be removed"
+        });
+      }
+
+      if (isTargetAdmin && community.admins.length === 1) {
+        return res.status(400).json({
+          success: false,
+          message: "The last community admin cannot be removed"
+        });
+      }
+
+      community.members.pull(memberId);
+      community.admins.pull(memberId);
+    }
+
+    if (action === "promote") {
+      community.admins.addToSet(memberId);
+    }
+
+    if (action === "demote") {
+      if (isCreator) {
+        return res.status(400).json({
+          success: false,
+          message: "The community creator cannot be demoted"
+        });
+      }
+
+      if (!isTargetAdmin) {
+        return res.status(400).json({
+          success: false,
+          message: "This member is not a community admin"
+        });
+      }
+
+      if (community.admins.length === 1) {
+        return res.status(400).json({
+          success: false,
+          message: "The last community admin cannot be demoted"
+        });
+      }
+
+      community.admins.pull(memberId);
+    }
+
+    await community.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Member ${action} successful`,
+      community
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
 export const deleteCommunity = async (req, res) => {
   try {
     const { id } = req.params;

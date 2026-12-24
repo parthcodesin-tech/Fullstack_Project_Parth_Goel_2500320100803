@@ -75,7 +75,25 @@ const Communities = () => {
 
   useEffect(() => {
     const timer = setTimeout(loadCommunities, 300);
-    return () => clearTimeout(timer);
+    const manageMember = async (community, member, action) => {
+    const memberId = member._id || member;
+
+    try {
+      setError("");
+
+      await api.patch(
+        `/communities/${community._id}/members/${memberId}`,
+        { action }
+      );
+
+      await loadCommunities();
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to manage community member"
+      );
+    }
+  };
+  return () => clearTimeout(timer);
   }, [loadCommunities]);
 
   const createCommunity = async (e) => {
@@ -126,6 +144,24 @@ const Communities = () => {
     }
   };
 
+  const manageMember = async (community, member, action) => {
+    const memberId = member._id || member;
+
+    try {
+      setError("");
+
+      await api.patch(
+        `/communities/${community._id}/members/${memberId}`,
+        { action }
+      );
+
+      await loadCommunities();
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to manage community member"
+      );
+    }
+  };
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white px-6 py-5">
@@ -296,7 +332,25 @@ const Communities = () => {
               const Icon = categoryIcons[community.category] || Layers;
               const isMember = Boolean(community.isMember);
 
-              return (
+              const manageMember = async (community, member, action) => {
+    const memberId = member._id || member;
+
+    try {
+      setError("");
+
+      await api.patch(
+        `/communities/${community._id}/members/${memberId}`,
+        { action }
+      );
+
+      await loadCommunities();
+    } catch (err) {
+      setError(
+        err.response?.data?.message || "Unable to manage community member"
+      );
+    }
+  };
+  return (
                 <article
                   key={community._id}
                   className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-md"
@@ -325,10 +379,71 @@ const Communities = () => {
 
                   <button
                     onClick={() => updateMembership(community)}
-                    className="mt-6 w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700"
+                    disabled={community.isCreator}
+                    className="mt-6 w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                   >
-                    {isMember ? "Leave Community" : "Join Community"}
+                    {community.isCreator ? "Community Creator" : isMember ? "Leave Community" : "Join Community"}
                   </button>
+
+                  {community.isAdmin && (
+                    <div className="mt-5 border-t border-slate-100 pt-4">
+                      <h3 className="mb-3 text-sm font-semibold text-slate-800">
+                        Manage Members ({community.members?.length || 0})
+                      </h3>
+
+                      <div className="space-y-3">
+                        {community.members?.map((member) => {
+                          const memberId = member._id || member;
+                          const isCreator = String(memberId) === String(community.createdBy?._id || community.createdBy);
+                          const isAdmin = community.admins?.some(
+                            (admin) => String(admin._id || admin) === String(memberId)
+                          );
+
+                          return (
+                            <div key={memberId} className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-medium text-slate-800">
+                                  {member.name || "Community member"}
+                                  {isCreator ? " (Creator)" : isAdmin ? " (Admin)" : ""}
+                                </p>
+                                {member.department && (
+                                  <p className="text-xs text-slate-500">
+                                    {member.department}
+                                  </p>
+                                )}
+                              </div>
+
+                              {!isCreator && (
+                                <div className="flex gap-2">
+                                  <button
+                                    onClick={() => manageMember(
+                                      community,
+                                      member,
+                                      isAdmin ? "demote" : "promote"
+                                    )}
+                                    className="rounded-lg border border-indigo-200 px-2 py-1 text-xs font-medium text-indigo-700"
+                                  >
+                                    {isAdmin ? "Remove admin" : "Make admin"}
+                                  </button>
+
+                                  <button
+                                    onClick={() => {
+                                      if (window.confirm("Remove this member from the community?")) {
+                                        manageMember(community, member, "remove");
+                                      }
+                                    }}
+                                    className="rounded-lg border border-red-200 px-2 py-1 text-xs font-medium text-red-700"
+                                  >
+                                    Remove
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </article>
               );
             })}

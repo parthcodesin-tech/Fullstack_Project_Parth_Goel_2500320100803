@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
 import app from "../src/app.js";
@@ -684,3 +684,141 @@ test("oversized JSON requests should return a consistent 413 response", async ()
   assert.equal(response.body.success, false);
   assert.equal(response.body.message, "Request body is too large");
 });
+
+test("community administration should enforce member management permissions", async () => {
+  const creatorLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "integration.student@example.com",
+      password: "TestPassword123"
+    });
+
+  assert.equal(creatorLogin.status, 200);
+  const creatorToken = creatorLogin.body.token;
+
+  const adminRegistration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Community Admin Candidate",
+      email: "community.manager@example.com",
+      password: "CommunityAdmin123"
+    });
+
+  assert.equal(adminRegistration.status, 201);
+  const communityAdminToken = adminRegistration.body.token;
+  const adminId = adminRegistration.body.user?._id || adminRegistration.body.user?.id;
+
+  const memberRegistration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Community Member Candidate",
+      email: "community.member@example.com",
+      password: "CommunityMember123"
+    });
+
+  assert.equal(memberRegistration.status, 201);
+  const memberToken = memberRegistration.body.token;
+  const memberId = memberRegistration.body.user?._id || memberRegistration.body.user?.id;
+
+  const communityResponse = await request(app)
+    .post("/api/communities")
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({
+      name: "Community Administration Test",
+      description: "Testing secure community member administration",
+      category: "Technology",
+      isPrivate: false
+    });
+
+  assert.equal(communityResponse.status, 201);
+  const communityId = communityResponse.body.community._id;
+
+  const adminJoin = await request(app)
+    .post(`/api/communities/${communityId}/join`)
+    .set("Authorization", `Bearer ${communityAdminToken}`);
+
+  assert.equal(adminJoin.status, 200);
+
+  const memberJoin = await request(app)
+    .post(`/api/communities/${communityId}/join`)
+    .set("Authorization", `Bearer ${memberToken}`);
+
+  assert.equal(memberJoin.status, 200);
+
+  const listing = await request(app)
+    .get("/api/communities")
+    .set("Authorization", `Bearer ${creatorToken}`);
+
+  assert.equal(listing.status, 200);
+
+  const listedCommunity = listing.body.communities.find(
+    (item) => item._id === communityId
+  );
+
+  assert.ok(listedCommunity);
+  assert.equal(listedCommunity.isMember, true);
+  assert.equal(listedCommunity.isAdmin, true);
+  assert.equal(listedCommunity.isCreator, true);
+  assert.ok(listedCommunity.members.some((member) => member.name === "Community Admin Candidate"));
+
+  const unauthorizedPromotion = await request(app)
+    .patch(`/api/communities/${communityId}/members/${memberId}`)
+    .set("Authorization", `Bearer ${memberToken}`)
+    .send({ action: "promote" });
+
+  assert.equal(unauthorizedPromotion.status, 403);
+
+  const promoteCommunityAdmin = await request(app)
+    .patch(`/api/communities/${communityId}/members/${adminId}`)
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({ action: "promote" });
+
+  assert.equal(promoteCommunityAdmin.status, 200);
+
+  const promote = await request(app)
+    .patch(`/api/communities/${communityId}/members/${memberId}`)
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({ action: "promote" });
+
+  assert.equal(promote.status, 200);
+
+  const promoteThirdMember = await request(app)
+    .patch(`/api/communities/${communityId}/members/${memberId}`)
+    .set("Authorization", `Bearer ${communityAdminToken}`)
+    .send({ action: "promote" });
+
+  assert.equal(promoteThirdMember.status, 200);
+
+  const demoteMember = await request(app)
+    .patch(`/api/communities/${communityId}/members/${memberId}`)
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({ action: "demote" });
+
+  assert.equal(demoteMember.status, 200);
+
+  const demoteCreator = await request(app)
+    .patch(`/api/communities/${communityId}/members/${creatorLogin.body.user._id}`)
+    .set("Authorization", `Bearer ${communityAdminToken}`)
+    .send({ action: "demote" });
+
+  assert.equal(demoteCreator.status, 400);
+
+  const removeMember = await request(app)
+    .patch(`/api/communities/${communityId}/members/${memberId}`)
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({ action: "remove" });
+
+  assert.equal(removeMember.status, 200);
+
+  const invalidAction = await request(app)
+    .patch(`/api/communities/${communityId}/members/${adminId}`)
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({ action: "invalid" });
+
+  assert.equal(invalidAction.status, 400);
+});
+
+
+
+
+

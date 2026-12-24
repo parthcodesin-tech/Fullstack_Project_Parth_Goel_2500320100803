@@ -6,6 +6,7 @@ import {
   getCommunityById,
   joinCommunity,
   leaveCommunity,
+  manageCommunityMember,
   deleteCommunity
 } from "../controllers/communityController.js";
 
@@ -19,6 +20,8 @@ router.post("/", createCommunity);
 router.get("/:id", getCommunityById);
 router.post("/:id/join", joinCommunity);
 router.delete("/:id/leave", leaveCommunity);
+router.patch("/:id/members/:memberId", manageCommunityMember);
 router.delete("/:id", deleteCommunity);
 
 export default router;
+
