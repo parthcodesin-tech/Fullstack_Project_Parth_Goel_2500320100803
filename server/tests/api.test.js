@@ -112,3 +112,80 @@ test("adminOnly should allow admin accounts", () => {
 
   assert.equal(nextCalled, true);
 });
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { before, after } from "node:test";
+
+let mongoServer;
+
+before(async () => {
+  process.env.JWT_SECRET = "campusconnect-test-secret-only";
+
+  mongoServer = await MongoMemoryServer.create();
+
+  await mongoose.connect(mongoServer.getUri(), {
+    dbName: "campusconnect_test"
+  });
+});
+
+after(async () => {
+  await mongoose.disconnect();
+
+  if (mongoServer) {
+    await mongoServer.stop();
+  }
+});
+
+test("authentication integration should register, login and reject invalid credentials", async () => {
+  const userDetails = {
+    name: "Test Student",
+    email: "integration.student@example.com",
+    password: "TestPassword123",
+    department: "CSE",
+    year: 2
+  };
+
+  const registration = await request(app)
+    .post("/api/auth/register")
+    .send(userDetails);
+
+  assert.equal(registration.status, 201);
+  assert.equal(registration.body.success, true);
+  assert.equal(registration.body.user.email, userDetails.email);
+  assert.equal(registration.body.user.role, "student");
+  assert.ok(registration.body.token);
+  assert.equal(registration.body.user.password, undefined);
+
+  const duplicateRegistration = await request(app)
+    .post("/api/auth/register")
+    .send(userDetails);
+
+  assert.equal(duplicateRegistration.status, 409);
+
+  const login = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: userDetails.email,
+      password: userDetails.password
+    });
+
+  assert.equal(login.status, 200);
+  assert.equal(login.body.success, true);
+  assert.ok(login.body.token);
+
+  const incorrectLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: userDetails.email,
+      password: "WrongPassword123"
+    });
+
+  assert.equal(incorrectLogin.status, 401);
+
+  const currentUser = await request(app)
+    .get("/api/auth/me")
+    .set("Authorization", `Bearer ${login.body.token}`);
+
+  assert.equal(currentUser.status, 200);
+  assert.equal(currentUser.body.user.email, userDetails.email);
+});
