@@ -13,6 +13,10 @@ const eventSchema = z.object({
   capacity: z.coerce.number().int().min(1).max(100000)
 });
 
+const isValidId = (id) => /^[a-f\d]{24}$/i.test(String(id));
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const handleError = (res, error) => {
   if (error instanceof z.ZodError) {
     return res.status(400).json({
@@ -59,11 +63,11 @@ export const getEvents = async (req, res) => {
     if (status !== "all") filter.status = status;
     if (category) filter.category = category;
 
-    if (search?.trim()) {
+    if (typeof search === "string" && search.trim()) {
       filter.$or = [
-        { title: { $regex: search.trim(), $options: "i" } },
-        { description: { $regex: search.trim(), $options: "i" } },
-        { location: { $regex: search.trim(), $options: "i" } }
+        { title: { $regex: escapeRegex(search.trim()), $options: "i" } },
+        { description: { $regex: escapeRegex(search.trim()), $options: "i" } },
+        { location: { $regex: escapeRegex(search.trim()), $options: "i" } }
       ];
     }
 
@@ -93,6 +97,9 @@ export const getEvents = async (req, res) => {
 
 export const getEventById = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid event ID" });
+    }
     const event = await Event.findById(req.params.id)
       .populate("createdBy", "name")
       .populate("registrations", "name department");
@@ -112,6 +119,9 @@ export const getEventById = async (req, res) => {
 
 export const updateEvent = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid event ID" });
+    }
     const data = eventSchema.partial().parse(req.body);
     if (Object.keys(data).length === 0) {
       return res.status(400).json({ success: false, message: "Provide at least one field to update" });
@@ -140,6 +150,9 @@ export const updateEvent = async (req, res) => {
 
 export const deleteEvent = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid event ID" });
+    }
     const event = await Event.findByIdAndDelete(req.params.id);
 
     if (!event) {
@@ -160,6 +173,9 @@ export const deleteEvent = async (req, res) => {
 
 export const registerForEvent = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid event ID" });
+    }
     const event = await Event.findOneAndUpdate(
       {
         _id: req.params.id,
@@ -205,6 +221,9 @@ export const registerForEvent = async (req, res) => {
 
 export const cancelEventRegistration = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid event ID" });
+    }
     const event = await Event.findOneAndUpdate(
       { _id: req.params.id, registrations: req.user.id },
       { $pull: { registrations: req.user.id } },

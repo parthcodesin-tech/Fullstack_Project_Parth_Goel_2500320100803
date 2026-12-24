@@ -1,4 +1,4 @@
-
+﻿
 import { z } from "zod";
 import mongoose from "mongoose";
 import Post from "../models/Post.js";
@@ -8,6 +8,13 @@ const postSchema = z.object({
   content: z.string().trim().min(1).max(3000),
   community: z.string().optional().nullable()
 });
+
+const isValidId = (id) => mongoose.isValidObjectId(id);
+
+const handlePostError = (res, error, message) => {
+  console.error("Post API error:", error.message);
+  return res.status(500).json({ success: false, message });
+};
 
 const commentSchema = z.object({
   text: z.string().trim().min(1).max(500)
@@ -114,6 +121,9 @@ export const createPost = async (req, res) => {
 
 export const toggleLike = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid post ID" });
+    }
     const post = await Post.findById(req.params.id);
 
     if (!post) {
@@ -151,6 +161,9 @@ export const toggleLike = async (req, res) => {
 
 export const addComment = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid post ID" });
+    }
     const parsed = commentSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -192,6 +205,9 @@ export const addComment = async (req, res) => {
 
 export const deletePost = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid post ID" });
+    }
     const post = await Post.findById(req.params.id);
 
     if (!post) {
@@ -227,6 +243,9 @@ export const deletePost = async (req, res) => {
 
 export const deleteComment = async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid post ID" });
+    }
     const post = await Post.findById(req.params.id);
 
     if (!post) {
@@ -234,6 +253,10 @@ export const deleteComment = async (req, res) => {
         success: false,
         message: "Post not found"
       });
+    }
+
+    if (!isValidId(req.params.commentId)) {
+      return res.status(400).json({ success: false, message: "Invalid comment ID" });
     }
 
     const comment = post.comments.id(req.params.commentId);
@@ -270,3 +293,5 @@ export const deleteComment = async (req, res) => {
     });
   }
 };
+
+
