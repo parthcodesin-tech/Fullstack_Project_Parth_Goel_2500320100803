@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import request from "supertest";
 import app from "../src/app.js";
@@ -188,4 +188,170 @@ test("authentication integration should register, login and reject invalid crede
 
   assert.equal(currentUser.status, 200);
   assert.equal(currentUser.body.user.email, userDetails.email);
+});
+
+test("event API should enforce admin permissions and support student registration", async () => {
+  const studentEmail = "integration.student@example.com";
+
+  const studentLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: studentEmail,
+      password: "TestPassword123"
+    });
+
+  assert.equal(studentLogin.status, 200);
+  const studentToken = studentLogin.body.token;
+
+  const adminEmail = "integration.admin@example.com";
+
+  const adminRegistration = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Integration Admin",
+      email: adminEmail,
+      password: "AdminPassword123"
+    });
+
+  assert.equal(adminRegistration.status, 201);
+
+  await mongoose.connection.collection("users").updateOne(
+    { email: adminEmail },
+    { $set: { role: "admin" } }
+  );
+
+  const adminLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: adminEmail,
+      password: "AdminPassword123"
+    });
+
+  assert.equal(adminLogin.status, 200);
+  const adminToken = adminLogin.body.token;
+
+  const eventData = {
+    title: "Integration Testing Workshop",
+    description: "A workshop created during automated integration testing",
+    category: "Technology",
+    date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    time: "10:00 AM",
+    location: "ABES Engineering College",
+    capacity: 10
+  };
+
+  const studentCreate = await request(app)
+    .post("/api/events")
+    .set("Authorization", `Bearer ${studentToken}`)
+    .send(eventData);
+
+  assert.equal(studentCreate.status, 403);
+
+  const invalidEvent = await request(app)
+    .post("/api/events")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send({ ...eventData, title: "A" });
+
+  assert.equal(invalidEvent.status, 400);
+
+  const eventCreation = await request(app)
+    .post("/api/events")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send(eventData);
+
+  assert.equal(eventCreation.status, 201);
+  assert.equal(eventCreation.body.success, true);
+
+  const eventId = eventCreation.body.event._id;
+
+  const registration = await request(app)
+    .post(`/api/events/${eventId}/register`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(registration.status, 200);
+
+  const duplicateRegistration = await request(app)
+    .post(`/api/events/${eventId}/register`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(duplicateRegistration.status, 409);
+
+  const cancellation = await request(app)
+    .delete(`/api/events/${eventId}/register`)
+    .set("Authorization", `Bearer ${studentToken}`);
+
+  assert.equal(cancellation.status, 200);
+});
+
+test("community API should support public joining and protect private communities", async () => {
+  const creatorLogin = await request(app)
+    .post("/api/auth/login")
+    .send({
+      email: "integration.student@example.com",
+      password: "TestPassword123"
+    });
+
+  assert.equal(creatorLogin.status, 200);
+  const creatorToken = creatorLogin.body.token;
+
+  const secondStudent = await request(app)
+    .post("/api/auth/register")
+    .send({
+      name: "Community Test Student",
+      email: "community.student@example.com",
+      password: "CommunityPassword123"
+    });
+
+  assert.equal(secondStudent.status, 201);
+  const secondStudentToken = secondStudent.body.token;
+
+  const publicCommunity = await request(app)
+    .post("/api/communities")
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({
+      name: "Testing Community",
+      description: "A public community for integration testing",
+      category: "Technology",
+      isPrivate: false
+    });
+
+  assert.equal(publicCommunity.status, 201);
+  const publicCommunityId = publicCommunity.body.community._id;
+
+  const joinPublic = await request(app)
+    .post(`/api/communities/${publicCommunityId}/join`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(joinPublic.status, 200);
+
+  const duplicateJoin = await request(app)
+    .post(`/api/communities/${publicCommunityId}/join`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(duplicateJoin.status, 409);
+
+  const privateCommunity = await request(app)
+    .post("/api/communities")
+    .set("Authorization", `Bearer ${creatorToken}`)
+    .send({
+      name: "Private Testing Group",
+      description: "A private group for access control testing",
+      category: "Academic",
+      isPrivate: true
+    });
+
+  assert.equal(privateCommunity.status, 201);
+  const privateCommunityId = privateCommunity.body.community._id;
+
+  const privateView = await request(app)
+    .get(`/api/communities/${privateCommunityId}`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(privateView.status, 403);
+
+  const privateJoin = await request(app)
+    .post(`/api/communities/${privateCommunityId}/join`)
+    .set("Authorization", `Bearer ${secondStudentToken}`);
+
+  assert.equal(privateJoin.status, 403);
 });
